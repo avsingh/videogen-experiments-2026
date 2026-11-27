@@ -9,6 +9,9 @@ It wraps the upstream code at a pinned commit and doesn't modify it.
 | `setup.sh` | Lambda instance | Installs packages and Python 3.12, fetches pinned source, downloads and verifies weights, builds the game, installs MediaMTX, runs CPU tests |
 | `run_demo.sh` | Lambda instance | Starts MediaMTX and the model server in `tmux` |
 | `render.sh` | Lambda instance | Offline render of a low-poly clip or a recorded take |
+| `lambda.sh` | Your computer | Launch, list, SSH/tunnel into, and terminate Lambda instances through the Cloud API |
+
+**New to Lambda?** Start with [LAMBDA.md](LAMBDA.md): account, SSH key, persistent filesystem, launching, connecting, terminating, and costs.
 
 ## 1. Pick an instance
 

@@ -9,6 +9,8 @@ SCENE="${SCENE:-ancient-egypt}"            # castle | ancient-egypt | racing | a
 WORK="${WORK:-$HOME/mg4}"                  # put this on a Lambda persistent filesystem to keep downloads
 RESOURCES="${RESOURCES:-$WORK/resources}"
 export HF_HOME="${HF_HOME:-$WORK/hf-cache}"
+# Keep uv's Python interpreter under WORK: the venv links to it, and $HOME is erased on terminate.
+export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$WORK/uv-python}"
 REPO_URL="https://github.com/SkyworkAI/Matrix-Game.git"
 MG_COMMIT="${MG_COMMIT:-51913b2bfa78a6d54de912b8348b1d318f4d36e2}"   # upstream main, 2026-10-29
 HF_REPO="Skywork/Matrix-Game-4.0"
@@ -78,7 +80,10 @@ if ! command -v uv >/dev/null; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 cd "$MG4"
-[ -x .venv/bin/python ] || uv venv -q --python 3.12 .venv
+if ! .venv/bin/python -c '' 2>/dev/null; then   # missing, or broken interpreter link
+  rm -rf .venv
+  uv venv -q --python 3.12 .venv
+fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 uv pip install -q torch==2.12.0 torchvision==0.27.0 --index-url "$TORCH_INDEX"
@@ -128,7 +133,7 @@ python -m pytest -q tests
 
 cat > "$WORK/env.sh" <<EOF
 # Source this before using the scripts in this kit.
-export WORK="$WORK" RESOURCES="$RESOURCES" HF_HOME="$HF_HOME" MG4="$MG4" BIN="$BIN"
+export WORK="$WORK" RESOURCES="$RESOURCES" HF_HOME="$HF_HOME" MG4="$MG4" BIN="$BIN" UV_PYTHON_INSTALL_DIR="$UV_PYTHON_INSTALL_DIR"
 source "$MG4/.venv/bin/activate"
 EOF
 log "Done. Next: bash run_demo.sh --scene $([ "$SCENE" = all ] && echo ancient-egypt || echo "$SCENE")"
