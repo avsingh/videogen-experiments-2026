@@ -1,0 +1,11 @@
+# Downloads and outputs produced by the scripts (they default to ~/mg4, but keep them out of Git regardless)
+resources/
+hf-cache/
+outputs/
+runtime/
+*.safetensors
+*.pth
+*.mp4
+*.mkv
+.venv/
+__pycache__/
