@@ -99,7 +99,7 @@ case "$cmd" in
       printf '\r%s  status: %-12s' "$(date +%T)" "$st"
       [ "$st" = active ] && break
       case "$st" in terminated|terminating|unhealthy) echo; echo "Instance is $st." >&2; exit 1;; esac
-      sleep 10
+      sleep "${LAMBDA_POLL_SECONDS:-10}"
     done
     ip="$(ip_of "$id")"
     echo; echo "Ready: $ip"

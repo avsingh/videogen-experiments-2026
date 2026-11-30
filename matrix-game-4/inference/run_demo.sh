@@ -29,7 +29,7 @@ fi
 
 SESSION=mg4
 tmux kill-session -t "$SESSION" 2>/dev/null || true
-tmux new-session -d -s "$SESSION" -n mediamtx -c "$MG4" "$BIN/mediamtx configs/mediamtx.yml; read -r"
+tmux new-session -d -s "$SESSION" -n mediamtx -c "$MG4" "$BIN/mediamtx '${MEDIAMTX_CONFIG:-configs/mediamtx.yml}'; read -r"
 # Make EGL offer only NVIDIA devices, so the headless game can't pick Mesa's CPU renderer.
 EGL_NVIDIA=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
 EGL_ENV=""
