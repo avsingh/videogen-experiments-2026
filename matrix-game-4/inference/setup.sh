@@ -15,10 +15,9 @@ REPO_URL="https://github.com/SkyworkAI/Matrix-Game.git"
 MG_COMMIT="${MG_COMMIT:-51913b2bfa78a6d54de912b8348b1d318f4d36e2}"   # upstream main, 2026-10-29
 HF_REPO="Skywork/Matrix-Game-4.0"
 HF_REVISION="2c53100457da7abcf0e966f75637c644d3423a63"              # pinned in upstream README
-TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu132}" # upstream baseline: torch 2.12.0 / CUDA 13.2
+TORCH_INDEX="${TORCH_INDEX:-}"            # empty = pick the newest CUDA build of torch 2.12.0 the driver supports
 MEDIAMTX_VERSION="v1.21.4"
 MEDIAMTX_SHA256="be0c05d9c8af8338116977e7f1c3fcb409fbf882075e5ab075cf8baad76a59d2"
-MIN_DRIVER_MAJOR=580                       # CUDA 13.x wheels need an R580+ driver
 MIN_FREE_GB="${MIN_FREE_GB:-60}"                            # shared ~14 GB + ~10 GB per scene, plus Hub cache copies
 
 SRC="$WORK/Matrix-Game"
@@ -38,11 +37,24 @@ GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 GPU_MEM_MB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)"
 DRIVER="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)"
 echo "GPU: $GPU_NAME (${GPU_MEM_MB} MiB), driver $DRIVER"
-if [ "${DRIVER%%.*}" -lt "$MIN_DRIVER_MAJOR" ] && [ "$TORCH_INDEX" = "https://download.pytorch.org/whl/cu132" ]; then
-  die "Driver $DRIVER is older than R$MIN_DRIVER_MAJOR, which the CUDA 13.2 PyTorch build needs.
-  Option A (preferred): update the driver, reboot, re-run:  sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot
-  Option B (untested upstream): set TORCH_INDEX to a CUDA 12.x wheel index for torch 2.12.0 and re-run."
+# PyTorch wheels bundle the CUDA runtime, so only the driver limits the choice:
+# R580+ runs CUDA 13.x (upstream baseline: cu132), R570 runs up to CUDA 12.8, R560 up to 12.6.
+if [ -z "$TORCH_INDEX" ]; then
+  DRIVER_MAJOR="${DRIVER%%.*}"
+  if   [ "$DRIVER_MAJOR" -ge 580 ]; then CANDIDATES="cu132 cu130 cu128"
+  elif [ "$DRIVER_MAJOR" -ge 570 ]; then CANDIDATES="cu128 cu126"
+  elif [ "$DRIVER_MAJOR" -ge 560 ]; then CANDIDATES="cu126"
+  else die "Driver $DRIVER is too old for PyTorch 2.12 (needs R560+). Update it: sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot"
+  fi
+  for cu in $CANDIDATES; do
+    if curl -fsSL "https://download.pytorch.org/whl/$cu/torch/" 2>/dev/null | grep -Eq "torch-2\.12\.0(\+|%2B)$cu-cp312-cp312-manylinux[^\"#]*x86_64"; then
+      TORCH_INDEX="https://download.pytorch.org/whl/$cu"; break
+    fi
+  done
+  [ -n "$TORCH_INDEX" ] || die "No torch 2.12.0 build for driver $DRIVER (tried: $CANDIDATES). Check that download.pytorch.org is reachable; otherwise update the driver (sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot) or set TORCH_INDEX."
 fi
+echo "PyTorch build: $TORCH_INDEX"
+case "$TORCH_INDEX" in */cu132) ;; *) warn "Using ${TORCH_INDEX##*/} instead of upstream's CUDA 13.2 baseline. Expected to work; upstream says other combinations need throughput checks.";; esac
 [ "$GPU_MEM_MB" -ge 40000 ] || warn "Less than 40 GB of GPU memory. Upstream measured A100 80 GB; smaller data-center GPUs are untested."
 mkdir -p "$WORK" "$BIN"
 FREE_GB=$(( $(df --output=avail -k "$WORK" | tail -1) / 1024 / 1024 ))
