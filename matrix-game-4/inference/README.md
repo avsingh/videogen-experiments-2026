@@ -19,10 +19,11 @@ The model runtime uses one GPU; extra GPUs on the instance sit idle.
 
 | Lambda instance | Use it? | Notes |
 | --- | --- | --- |
-| **1x A100 SXM 80 GB** | **Yes, start here** | The configuration upstream benchmarked: about 38 FPS with `--preset realtime` |
+| **1x A100 40 GB** (`gpu_1x_a100_sxm4`, about $2/h) | **Yes, start here** | Same compute as the 80 GB A100 upstream benchmarked (about 38 FPS with `--preset realtime`). Estimated peak use is 23–30 GB. That's extrapolated from the paper's 18.2 GiB on a 32 GB RTX 5090, not measured on this card. |
+| 1x A100 80 GB | Not needed | At Lambda the 80 GB A100 only comes as an 8-GPU machine (about $25/h); the model uses one GPU |
 | 1x H100 (PCIe/SXM) | Probably | Same code path, should be at least as fast; not benchmarked upstream |
 | 1x B200 | Maybe | Newer architecture; `realtime` should run, but untested |
-| A10 / A6000 / 40 GB A100 | Not recommended | Little memory headroom (T5 encoder 11 GB plus 10 GB weights at start-up) |
+| A10 (24 GB) | Not recommended | Little memory headroom at start-up (T5 encoder 11 GB plus 10 GB weights) |
 | GH200 | No | ARM64; this setup is x86_64 only |
 
 Disk: about **14 GB shared files + 10 GB per scene**, plus room for the Hugging Face cache. Budget 60 GB for one scene.

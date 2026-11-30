@@ -11,7 +11,7 @@ Commands marked **(laptop)** run on your computer; **(instance)** run on the GPU
 4. **A filesystem is billed for as long as it exists,** even when no instance is attached.
 
 Rough on-demand prices for one GPU in late 2026 (they changed several times this year; `lambda.sh types` shows live prices):
-A100 80 GB about $3/h, H100 about $4–5/h, B200 about $7/h. A two-hour session on an A100 costs about $6.
+One A100 40 GB (`gpu_1x_a100_sxm4`) about $2/h, H100 about $4–5/h, B200 about $7/h. A two-hour session on the A100 costs about $4.
 
 ## One-time setup (≈10 minutes)
 
@@ -59,7 +59,7 @@ Regions only matter because of the filesystem: an instance can use it only if it
 bash lambda.sh launch
 ```
 
-With no arguments it launches a **1x A100 80 GB** (`gpu_1x_a100_sxm4`) and uses your only registered SSH key. It picks the region automatically:
+With no arguments it launches a **1x A100 40 GB** (`gpu_1x_a100_sxm4`; `bash lambda.sh types` shows each type's GPU memory) and uses your only registered SSH key. It picks the region automatically:
 - **With a filesystem** (`bash lambda.sh launch gpu_1x_a100_sxm4 auto "" mg4fs`, or `export LAMBDA_FS=mg4fs` once), it uses the filesystem's region, since the two must match.
 - **Without one**, it uses the first region with capacity from `LAMBDA_REGIONS`. The default order is `us-east-1` (Virginia), `us-east-2`, `us-midwest-1`, the Texas regions, then the western ones. Put the regions nearest you first for a more responsive browser demo, e.g. `export LAMBDA_REGIONS="us-west-1 us-west-2 us-west-3"` on the West Coast.
 

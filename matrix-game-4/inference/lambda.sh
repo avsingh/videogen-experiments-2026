@@ -2,7 +2,7 @@
 # Operate Lambda Cloud instances from your own computer (macOS/Linux; needs curl + jq).
 #
 #   export LAMBDA_API_KEY=...        # from the Lambda Cloud dashboard (API keys page)
-#   bash lambda.sh types              # GPU types, prices, regions with capacity right now
+#   bash lambda.sh types              # GPU types, description (GPU memory), prices, regions with capacity
 #   bash lambda.sh keys               # SSH keys registered with Lambda
 #   bash lambda.sh add-key mykey ~/.ssh/id_ed25519.pub
 #   bash lambda.sh filesystems        # persistent filesystems
@@ -38,7 +38,7 @@ case "$cmd" in
   types)
     call GET /instance-types | jq -r '
       .data | to_entries | sort_by(.value.instance_type.price_cents_per_hour)[]
-      | [.key, "$" + ((.value.instance_type.price_cents_per_hour/100)|tostring) + "/h",
+      | [.key, (.value.instance_type.description // ""), "$" + ((.value.instance_type.price_cents_per_hour/100)|tostring) + "/h",
          ((.value.regions_with_capacity_available | map(.name) | join(",")) | if . == "" then "-- no capacity --" else . end)]
       | @tsv' | table
     ;;
