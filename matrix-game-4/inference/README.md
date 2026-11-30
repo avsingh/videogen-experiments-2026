@@ -126,7 +126,9 @@ Lambda bills per minute while the instance exists, **including idle time**. Term
 ## Troubleshooting
 
 - **Driver older than R580:** `sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot`, then re-run `setup.sh` (it skips finished steps). Alternatively set `TORCH_INDEX` to a CUDA 12.x PyTorch index; upstream hasn't validated that combination.
-- **"Game is using software OpenGL" / `llvmpipe`:** the game's EGL can't reach the NVIDIA driver. Lambda's images ship the compute-only *headless* driver, which has no EGL/OpenGL library. `setup.sh` now installs the matching `libnvidia-gl-<branch>-server` package (exact driver version, no reboot), and `run_demo.sh` tells EGL to use only NVIDIA. Check with `ls /usr/share/glvnd/egl_vendor.d/`: you should see `10_nvidia.json`.
+- **"Game is using software OpenGL" / `llvmpipe`:** the headless game can't reach NVIDIA's EGL. Lambda's images ship the compute-only *headless* driver, which has no EGL/OpenGL library. `setup.sh` installs the matching `libnvidia-gl-<branch>-server` package when one exists at the **exact** driver version; `run_demo.sh` then makes EGL use only NVIDIA. When no exact match exists (`apt-cache madison libnvidia-gl-570-server`), either:
+  - **Quick test:** `bash run_demo.sh --scene ancient-egypt --allow-software-rendering --fps 24`. The game renders on the CPU; the model still runs on the GPU. Fine for seeing output; upstream says it isn't for measuring FPS.
+  - **Proper fix:** upgrade the driver to a version that has a matching `libnvidia-gl` package, then reboot. Dry-run it first with `sudo apt-get install -s ...`; the instance and filesystem survive a reboot.
 - **Out of GPU memory:** make sure nothing else is using the GPU (`nvidia-smi`), and run only one model server per GPU.
 - **Page loads but no video:** all three ports must be in the tunnel. Only one browser session can be active at a time; stop it before starting another.
 

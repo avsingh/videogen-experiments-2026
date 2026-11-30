@@ -80,29 +80,33 @@ done
 # The game renders headless through EGL and needs NVIDIA's EGL/OpenGL library. Lambda's images ship
 # the compute-only "headless" driver, which lacks it; the game then falls back to Mesa's CPU renderer.
 # Install the matching user-space package (exact driver version, no kernel change, no reboot).
-if ! ls /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.* >/dev/null 2>&1; then
-  log "Installing NVIDIA EGL/OpenGL libraries for driver $DRIVER"
-  DRIVER_PKG_VERSION=""
+install_nvidia_egl() {   # returns non-zero, with a reason, when it can't safely install
+  local p versions plan DRIVER_PKG_VERSION="" GL_PKG=""
   for p in "nvidia-utils-${DRIVER_MAJOR}-server" "nvidia-utils-${DRIVER_MAJOR}"; do
     DRIVER_PKG_VERSION="$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null || true)"
     [ -n "$DRIVER_PKG_VERSION" ] && break
   done
-  [ -n "$DRIVER_PKG_VERSION" ] || die "Cannot tell which NVIDIA driver package is installed; install libnvidia-gl-${DRIVER_MAJOR}(-server) matching driver $DRIVER by hand."
-  GL_PKG=""
+  [ -n "$DRIVER_PKG_VERSION" ] || { warn "Cannot tell which NVIDIA driver package is installed."; return 1; }
   for p in "libnvidia-gl-${DRIVER_MAJOR}-server" "libnvidia-gl-${DRIVER_MAJOR}"; do
     # Capture before grepping: `cmd | grep -q` under pipefail misreads early matches (SIGPIPE).
     versions="$(apt-cache madison "$p" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' || true)"
     if grep -qxF "$DRIVER_PKG_VERSION" <<<"$versions"; then GL_PKG="$p"; break; fi
   done
-  [ -n "$GL_PKG" ] || die "No libnvidia-gl-${DRIVER_MAJOR}(-server) package at version $DRIVER_PKG_VERSION. Installing another version would mismatch the driver."
+  [ -n "$GL_PKG" ] || { warn "No libnvidia-gl-${DRIVER_MAJOR}(-server) at the driver's exact version $DRIVER_PKG_VERSION (a different version would mismatch the driver)."; return 1; }
   # Refuse anything that would remove packages (for example the running driver).
-  plan="$(sudo apt-get install -s --no-install-recommends "$GL_PKG=$DRIVER_PKG_VERSION")" || die "apt cannot plan installing $GL_PKG=$DRIVER_PKG_VERSION."
-  if grep -q '^Remv' <<<"$plan"; then
-    die "Installing $GL_PKG=$DRIVER_PKG_VERSION would remove packages; not doing that automatically."
-  fi
+  plan="$(sudo apt-get install -s --no-install-recommends "$GL_PKG=$DRIVER_PKG_VERSION")" || { warn "apt cannot plan installing $GL_PKG=$DRIVER_PKG_VERSION."; return 1; }
+  if grep -q '^Remv' <<<"$plan"; then warn "Installing $GL_PKG=$DRIVER_PKG_VERSION would remove packages; not doing that automatically."; return 1; fi
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$GL_PKG=$DRIVER_PKG_VERSION"
+}
+if ! ls /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.* >/dev/null 2>&1; then
+  log "Installing NVIDIA EGL/OpenGL libraries for driver $DRIVER"
+  install_nvidia_egl || true
 fi
-[ -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ] || die "NVIDIA EGL vendor file missing after install; the game would render on the CPU."
+if [ ! -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ]; then
+  warn "No NVIDIA EGL: the headless game would render on the CPU, and the demo server refuses that by default.
+  Setup continues (the model and offline rendering don't need it). For the browser demo, see README Troubleshooting:
+  'Game is using software OpenGL'."
+fi
 
 # ---- 3. source at a pinned commit -------------------------------------------
 log "Fetching Matrix-Game source at $MG_COMMIT"
