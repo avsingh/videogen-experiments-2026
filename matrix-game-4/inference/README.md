@@ -126,7 +126,7 @@ Lambda bills per minute while the instance exists, **including idle time**. Term
 ## Troubleshooting
 
 - **Driver older than R580:** `sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot`, then re-run `setup.sh` (it skips finished steps). Alternatively set `TORCH_INDEX` to a CUDA 12.x PyTorch index; upstream hasn't validated that combination.
-- **Software renderer / `llvmpipe` rejected:** the game's EGL isn't reaching the NVIDIA driver. Check that `ls /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so*` exists. Lambda VMs ship the full driver, so this mostly happens inside containers without the NVIDIA graphics capability.
+- **"Game is using software OpenGL" / `llvmpipe`:** the game's EGL can't reach the NVIDIA driver. Lambda's images ship the compute-only *headless* driver, which has no EGL/OpenGL library. `setup.sh` now installs the matching `libnvidia-gl-<branch>-server` package (exact driver version, no reboot), and `run_demo.sh` tells EGL to use only NVIDIA. Check with `ls /usr/share/glvnd/egl_vendor.d/`: you should see `10_nvidia.json`.
 - **Out of GPU memory:** make sure nothing else is using the GPU (`nvidia-smi`), and run only one model server per GPU.
 - **Page loads but no video:** all three ports must be in the tunnel. Only one browser session can be active at a time; stop it before starting another.
 

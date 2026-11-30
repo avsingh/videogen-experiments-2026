@@ -39,8 +39,8 @@ DRIVER="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)
 echo "GPU: $GPU_NAME (${GPU_MEM_MB} MiB), driver $DRIVER"
 # PyTorch wheels bundle the CUDA runtime, so only the driver limits the choice:
 # R580+ runs CUDA 13.x (upstream baseline: cu132), R570 runs up to CUDA 12.8, R560 up to 12.6.
+DRIVER_MAJOR="${DRIVER%%.*}"
 if [ -z "$TORCH_INDEX" ]; then
-  DRIVER_MAJOR="${DRIVER%%.*}"
   if   [ "$DRIVER_MAJOR" -ge 580 ]; then CANDIDATES="cu132 cu130 cu128"
   elif [ "$DRIVER_MAJOR" -ge 570 ]; then CANDIDATES="cu128 cu126"
   elif [ "$DRIVER_MAJOR" -ge 560 ]; then CANDIDATES="cu126"
@@ -76,6 +76,33 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommen
 for el in appsrc videoconvert x264enc h264parse rtspclientsink; do
   gst-inspect-1.0 "$el" >/dev/null 2>&1 || die "GStreamer element '$el' is missing."
 done
+
+# The game renders headless through EGL and needs NVIDIA's EGL/OpenGL library. Lambda's images ship
+# the compute-only "headless" driver, which lacks it; the game then falls back to Mesa's CPU renderer.
+# Install the matching user-space package (exact driver version, no kernel change, no reboot).
+if ! ls /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.* >/dev/null 2>&1; then
+  log "Installing NVIDIA EGL/OpenGL libraries for driver $DRIVER"
+  DRIVER_PKG_VERSION=""
+  for p in "nvidia-utils-${DRIVER_MAJOR}-server" "nvidia-utils-${DRIVER_MAJOR}"; do
+    DRIVER_PKG_VERSION="$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null || true)"
+    [ -n "$DRIVER_PKG_VERSION" ] && break
+  done
+  [ -n "$DRIVER_PKG_VERSION" ] || die "Cannot tell which NVIDIA driver package is installed; install libnvidia-gl-${DRIVER_MAJOR}(-server) matching driver $DRIVER by hand."
+  GL_PKG=""
+  for p in "libnvidia-gl-${DRIVER_MAJOR}-server" "libnvidia-gl-${DRIVER_MAJOR}"; do
+    # Capture before grepping: `cmd | grep -q` under pipefail misreads early matches (SIGPIPE).
+    versions="$(apt-cache madison "$p" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' || true)"
+    if grep -qxF "$DRIVER_PKG_VERSION" <<<"$versions"; then GL_PKG="$p"; break; fi
+  done
+  [ -n "$GL_PKG" ] || die "No libnvidia-gl-${DRIVER_MAJOR}(-server) package at version $DRIVER_PKG_VERSION. Installing another version would mismatch the driver."
+  # Refuse anything that would remove packages (for example the running driver).
+  plan="$(sudo apt-get install -s --no-install-recommends "$GL_PKG=$DRIVER_PKG_VERSION")" || die "apt cannot plan installing $GL_PKG=$DRIVER_PKG_VERSION."
+  if grep -q '^Remv' <<<"$plan"; then
+    die "Installing $GL_PKG=$DRIVER_PKG_VERSION would remove packages; not doing that automatically."
+  fi
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$GL_PKG=$DRIVER_PKG_VERSION"
+fi
+[ -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ] || die "NVIDIA EGL vendor file missing after install; the game would render on the CPU."
 
 # ---- 3. source at a pinned commit -------------------------------------------
 log "Fetching Matrix-Game source at $MG_COMMIT"
