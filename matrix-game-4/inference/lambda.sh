@@ -6,13 +6,18 @@
 #   bash lambda.sh keys               # SSH keys registered with Lambda
 #   bash lambda.sh add-key mykey ~/.ssh/id_ed25519.pub
 #   bash lambda.sh filesystems        # persistent filesystems
-#   bash lambda.sh launch gpu_1x_a100_sxm4 us-east-1 mykey [filesystem] [name]
+#   bash lambda.sh launch [type] [region|auto] [ssh-key] [filesystem|none] [name]
+#                                     # defaults: gpu_1x_a100_sxm4, auto, your only key, $LAMBDA_FS
+#                                     # auto = the filesystem's region, else first in LAMBDA_REGIONS with capacity
 #   bash lambda.sh list               # your instances: id, status, IP, cost/hour
 #   bash lambda.sh wait <id>          # poll until active, then print ssh + tunnel commands
 #   bash lambda.sh ssh <id> [--tunnel]
 #   bash lambda.sh terminate <id>     # stops billing; local disk is erased
 set -euo pipefail
 API="${LAMBDA_API:-https://cloud.lambdalabs.com/api/v1}"
+# Order tried by `launch` when the region is "auto" (and no filesystem pins it). Put the regions
+# closest to you first: lower latency for the browser demo. Any other region with capacity comes after.
+PREFERRED_REGIONS="${LAMBDA_REGIONS:-us-east-1 us-east-2 us-midwest-1 us-south-1 us-south-2 us-south-3 us-west-3 us-west-2 us-west-1}"
 : "${LAMBDA_API_KEY:?Set LAMBDA_API_KEY (create one in the Lambda Cloud dashboard)}"
 command -v jq >/dev/null || { echo "Install jq first (brew install jq / sudo apt install jq)" >&2; exit 1; }
 
@@ -49,8 +54,33 @@ case "$cmd" in
     call GET /file-systems | jq -r '.data[] | [.name, .region.name, .mount_point, (if .is_in_use then "in use" else "free" end)] | @tsv' | table
     ;;
   launch)
-    type="${1:?instance type, e.g. gpu_1x_a100_sxm4}"; region="${2:?region, see: lambda.sh types}"; key="${3:?ssh key name}"
-    fs="${4:-}"; name="${5:-mg4-$(date +%m%d-%H%M)}"
+    type="${1:-${LAMBDA_TYPE:-gpu_1x_a100_sxm4}}"; region="${2:-${LAMBDA_REGION:-auto}}"
+    key="${3:-${LAMBDA_SSH_KEY:-}}"; fs="${4-${LAMBDA_FS:-}}"; name="${5:-mg4-$(date +%m%d-%H%M)}"
+    [ "$fs" = none ] && fs=""
+    if [ -z "$key" ]; then   # use the only registered key, if there is exactly one
+      keys="$(call GET /ssh-keys | jq -r '.data[].name')"
+      [ "$(grep -c . <<<"$keys")" = 1 ] || { echo "Pass an SSH key name (or set LAMBDA_SSH_KEY). Registered: $(echo "$keys" | xargs)" >&2; exit 1; }
+      key="$keys"
+    fi
+    avail="$(call GET /instance-types | jq -r --arg t "$type" \
+      'if .data[$t] then .data[$t].regions_with_capacity_available[].name else error("unknown type") end' 2>/dev/null)" \
+      || { echo "Unknown instance type '$type'; see: bash $0 types" >&2; exit 1; }
+    if [ -n "$fs" ]; then    # a filesystem pins the region
+      fs_region="$(call GET /file-systems | jq -r --arg f "$fs" '.data[] | select(.name==$f) | .region.name')"
+      [ -n "$fs_region" ] || { echo "No filesystem named '$fs'; see: bash $0 filesystems (or pass 'none')" >&2; exit 1; }
+      if [ "$region" != auto ] && [ "$region" != "$fs_region" ]; then
+        echo "Filesystem '$fs' is in $fs_region, not $region. Filesystems only attach in their own region." >&2; exit 1
+      fi
+      region="$fs_region"
+    elif [ "$region" = auto ]; then
+      region=""
+      for r in $PREFERRED_REGIONS $avail; do grep -qx "$r" <<<"$avail" && { region="$r"; break; }; done
+    fi
+    if [ -z "$region" ] || ! grep -qx "$region" <<<"$avail"; then
+      echo "No $type capacity in ${region:-any region} right now. Available in: $(echo "$avail" | xargs | grep . || echo nowhere)" >&2
+      [ -n "$fs" ] && echo "Options: retry later, pick another GPU type, or launch without the filesystem ('none')." >&2
+      exit 1
+    fi
     body="$(jq -n --arg t "$type" --arg r "$region" --arg k "$key" --arg f "$fs" --arg n "$name" \
       '{instance_type_name:$t, region_name:$r, ssh_key_names:[$k], file_system_names:(if $f=="" then [] else [$f] end), quantity:1, name:$n}')"
     id="$(call POST /instance-operations/launch "$body" | jq -r '.data.instance_ids[0]')"
@@ -92,6 +122,6 @@ case "$cmd" in
       | jq -r '.data.terminated_instances[] | "terminated \(.id)"'
     ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
     ;;
 esac

@@ -41,8 +41,8 @@ bash lambda.sh add-key laptop ~/.ssh/id_ed25519.pub
 
 ### 3. Persistent filesystem (recommended)
 Without one, every new instance re-downloads about 25 GB and rebuilds everything (15–30 min of paid time).
-1. Run `bash lambda.sh types` and note a region that has capacity for the GPU you want.
-2. In the dashboard, create a filesystem in **that region**, for example named `mg4fs`.
+1. Run `bash lambda.sh types` and note a region that has capacity for `gpu_1x_a100_sxm4` and is close to you (`us-east-1` if unsure).
+2. In the dashboard, create a filesystem in **that region**, for example named `mg4fs`, then `export LAMBDA_FS=mg4fs` next to your API key.
 3. Check it exists:
 
    ```bash
@@ -56,16 +56,16 @@ Regions only matter because of the filesystem: an instance can use it only if it
 ### 1. Launch (laptop)
 
 ```bash
-bash lambda.sh types
+bash lambda.sh launch
 ```
 
-`types` lists GPU types, prices and the regions that have capacity right now. Pick a type and region from it, then:
+With no arguments it launches a **1x A100 80 GB** (`gpu_1x_a100_sxm4`) and uses your only registered SSH key. It picks the region automatically:
+- **With a filesystem** (`bash lambda.sh launch gpu_1x_a100_sxm4 auto "" mg4fs`, or `export LAMBDA_FS=mg4fs` once), it uses the filesystem's region, since the two must match.
+- **Without one**, it uses the first region with capacity from `LAMBDA_REGIONS`. The default order is `us-east-1` (Virginia), `us-east-2`, `us-midwest-1`, the Texas regions, then the western ones. Put the regions nearest you first for a more responsive browser demo, e.g. `export LAMBDA_REGIONS="us-west-1 us-west-2 us-west-3"` on the West Coast.
 
-```bash
-bash lambda.sh launch gpu_1x_a100_sxm4 <region> laptop mg4fs
-```
+Override anything positionally: `bash lambda.sh launch <type> <region|auto> <key> <filesystem|none> [name]`. `bash lambda.sh types` shows what has capacity right now.
 
-Arguments: instance type, region, SSH key name, filesystem. Then wait for it to come up:
+Then wait for it to come up:
 
 ```bash
 bash lambda.sh wait <instance-id>
@@ -74,7 +74,9 @@ bash lambda.sh wait <instance-id>
 `wait` checks every 10 s until the instance is `active` (usually a few minutes), then prints its IP.
 You can also do all of this from the dashboard's Launch button.
 
-> "No capacity" is common for popular GPUs. Try another region (without your filesystem), another GPU type such as H100, or retry later.
+> "No capacity" is common for popular GPUs. The script tells you where the GPU *is* available. Retry later, try another type such as `gpu_1x_h100_sxm5`, or launch without your filesystem (`none`).
+
+**Choosing your filesystem's region:** create it where A100s usually have capacity *and* that's near you. `us-east-1` is a reasonable default if you're in the eastern or central US; on the West Coast, prefer a `us-west-*` region that `lambda.sh types` shows with capacity.
 
 ### 2. Connect (laptop)
 
