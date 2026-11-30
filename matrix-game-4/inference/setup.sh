@@ -47,7 +47,10 @@ if [ -z "$TORCH_INDEX" ]; then
   else die "Driver $DRIVER is too old for PyTorch 2.12 (needs R560+). Update it: sudo apt-get update && sudo apt-get full-upgrade -y && sudo reboot"
   fi
   for cu in $CANDIDATES; do
-    if curl -fsSL "https://download.pytorch.org/whl/$cu/torch/" 2>/dev/null | grep -Eq "torch-2\.12\.0(\+|%2B)$cu-cp312-cp312-manylinux[^\"#]*x86_64"; then
+    # Fetch the whole page first: piping curl into `grep -q` lets grep exit early, curl then
+    # fails with SIGPIPE, and pipefail turns a successful match into a miss.
+    index_page="$(curl -fsSL "https://download.pytorch.org/whl/$cu/torch/" 2>/dev/null || true)"
+    if grep -Eq "torch-2\.12\.0(\+|%2B)$cu-cp312-cp312-manylinux[^\"#]*x86_64" <<<"$index_page"; then
       TORCH_INDEX="https://download.pytorch.org/whl/$cu"; break
     fi
   done
