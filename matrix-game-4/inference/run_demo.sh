@@ -31,7 +31,7 @@ SESSION=mg4
 tmux kill-session -t "$SESSION" 2>/dev/null || true
 tmux new-session -d -s "$SESSION" -n mediamtx -c "$MG4" "$BIN/mediamtx configs/mediamtx.yml; read -r"
 tmux new-window -t "$SESSION" -n model -c "$MG4" \
-  "source '$WORK/env.sh'; CUDA_VISIBLE_DEVICES=\${CUDA_VISIBLE_DEVICES:-0} bash scripts/serve.sh \
+  "source '$WORK/env.sh'; PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=\${CUDA_VISIBLE_DEVICES:-0} bash scripts/serve.sh \
      --scene $SCENE --resources '$RESOURCES' --preset $PRESET --prompt-mode $PROMPT_MODE --fps $FPS \
      ${EXTRA[*]:-} 2>&1 | tee '$WORK/serve.log'; read -r"
 tmux new-window -t "$SESSION" -n gpu "watch -n1 nvidia-smi"
